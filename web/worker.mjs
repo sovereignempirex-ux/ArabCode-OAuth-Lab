@@ -6,10 +6,13 @@ async function challenge(v){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url), p=url.pathname, q=url.searchParams;
- const headers={"Cache-Control":"no-store","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'","Content-Type":"text/html;charset=utf-8"};
+ const headers={"Cache-Control":"no-store","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://arabcode.bmg-inc.web.id; base-uri 'none'","Content-Type":"text/html;charset=utf-8"};
  const cookie=(value,age)=>headers["Set-Cookie"]="__Host-flow="+value+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+age;
  const redirect=location=>new Response(null,{status:303,headers:{...headers,Location:location}});
- const live=env.CLIENT_ID && env.AUTH_URL?.startsWith("https://") && env.TOKEN_URL?.startsWith("https://");
+ const provider="https://arabcode.bmg-inc.web.id";
+ const key=/^[A-Za-z0-9_-]{43}$/;
+ const live=key.test(env.CLIENT_ID)&&key.test(env.CLIENT_SECRET)&&env.CLIENT_ID!==env.CLIENT_SECRET;
+ const escapeText=value=>String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
  const nonce=random();
  headers["Content-Security-Policy"]+="; script-src 'nonce-"+nonce+"'";
  const page=(title,body,status=200)=>new Response(`<!doctype html>
@@ -77,26 +80,26 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
 <g stroke="white" stroke-width="12" stroke-linecap="round"><circle cx="200" cy="184" r="24"/><path d="M200 209V253M201 242H215M201 226H211"/></g></svg></figure></section>
 <aside><div class="line"><strong>رابط الرجوع</strong><span>REDIRECT URI</span></div>
 <div class="uri" dir="ltr"><code>${callback}</code><button id="copy" dir="rtl"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2H13V4"/></svg><span aria-live="polite">نسخ</span></button></div></aside>
-<footer><span>قاعدة البيانات بتحفظ عدد التجارب فقط.</span><span dir="ltr">VANITAS / OAuth 2.0</span></footer></main>
+<footer><span>${live?"بنحفظ بصمة معرّف الحساب وعدد التجارب فقط.":"قاعدة البيانات بتحفظ عدد التجارب فقط."}</span><span dir="ltr">VANITAS / OAuth 2.0</span></footer></main>
 <script nonce="${nonce}">const copy=document.querySelector('#copy');copy.onclick=async()=>{const label=copy.querySelector('span');try{await navigator.clipboard.writeText(document.querySelector('code').textContent);label.textContent='تم النسخ'}catch{label.textContent='انسخ يدويًا';window.getSelection().selectAllChildren(document.querySelector('code'))}setTimeout(()=>label.textContent='نسخ',2200)}</script></html>`,{headers,status});
  const form=(path,label)=>`<form action="${path}" method="post"><button class="button">${label}</button></form>`;
  if(req.method==="POST" && req.headers.get("Origin")!==root) return page("طلب غير صالح","",403);
  if(p==="/" && req.method==="GET"){
  const n=await env.DB.prepare("SELECT COALESCE(SUM(total),0) AS n FROM runs").first("n");
- return page("جرّب تسجيل الدخول<br><em>مع عرب كود</em>",`<p>${live?"انتقل إلى المزوّد للموافقة على طلب المصادقة.":"اختبر الموافقة والرجوع للتطبيق من غير حساب حقيقي. الربط المباشر بعرب كود لسه مش مفعّل."}</p>${form("/start",live?"بدء المصادقة":"ابدأ المحاكاة")}<div style="margin-top:18px;color:#bbb4d3;font-size:14px">التجارب المكتملة: ${n}</div>`);
+ return page("جرّب تسجيل الدخول<br><em>مع عرب كود</em>",`<p>${live?"هتنتقل لعرب كود للموافقة على مشاركة ملفك الشخصي.":"اختبر الموافقة والرجوع للتطبيق من غير حساب حقيقي. الربط المباشر بعرب كود لسه مش مفعّل."}</p>${form("/start",live?"الدخول بحساب عرب كود":"ابدأ المحاكاة")}<div style="margin-top:18px;color:#bbb4d3;font-size:14px">التجارب المكتملة: ${n}</div>`);
  }
  if(p==="/start" && req.method==="POST"){
  const state=random(),v=random(),c=await challenge(v);
  cookie([state,v,Date.now(),live?"live":"demo"].join("."),300);
- const dest=new URL(live?env.AUTH_URL:root+"/demo");
+ const dest=new URL(live?provider+"/ar/oauth/authorize":root+"/demo");
  const params={client_id:live?env.CLIENT_ID:"demo",redirect_uri:callback,response_type:"code",state,code_challenge:c,code_challenge_method:"S256"};
- if(live && env.SCOPE)params.scope=env.SCOPE;
+ if(live)params.scope="profile";
  for(const [k,val] of Object.entries(params))dest.searchParams.set(k,val);
  return redirect(dest.href);
  }
  const [state,v,time,mode]=(req.headers.get("Cookie")?.match(/(?:^|; *)__Host-flow=([^;]+)/)?.[1]||"").split(".");
  const fail=()=>page("تعذّر التحقق",`<p>انتهت صلاحية الطلب أو بياناته غير صحيحة.</p><a href="/">ابدأ من جديد ←</a>`,400);
- if(!state||!v||state!==q.get("state")||!(Date.now()-Number(time)<300000)||mode!==(live?"live":"demo"))return fail();
+ if(!/^[a-f0-9]{64}$/.test(state||"")||!/^[a-f0-9]{64}$/.test(v||"")||q.getAll("state").length!==1||state!==q.get("state")||!(Date.now()-Number(time)<300000)||mode!==(live?"live":"demo"))return fail();
  if(p==="/demo"&&!live&&q.get("code_challenge")===await challenge(v)){
  if(req.method==="GET")return page("حساب تجريبي","<p>الموافقة هترجعك للمشروع من غير مشاركة أي بيانات.</p>"+form("","موافقة تجريبية")+'<a href="/">إلغاء</a>');
  if(req.method==="POST")return redirect(callback+"?"+new URLSearchParams({state,code:await challenge(v+state)}));
@@ -104,13 +107,24 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
  if(p!=="/oauth/callback"||req.method!=="GET")return fail();
  cookie("",0);
  const code=q.get("code");
- if(!code||q.has("error"))return fail();
+ if(q.get("error")==="access_denied")return page("اتلغى طلب الدخول",'<a href="/">الرجوع للتجربة</a>');
+ if(!code||q.getAll("code").length!==1||q.has("error"))return fail();
+ let display="";
  if(live){
  const fields={client_id:env.CLIENT_ID,grant_type:"authorization_code",redirect_uri:callback,code,code_verifier:v};
  if(env.CLIENT_SECRET)fields.client_secret=env.CLIENT_SECRET;
- const response=await fetch(env.TOKEN_URL,{method:"POST",body:new URLSearchParams(fields),headers:{Accept:"application/json"},redirect:"error"}).catch(()=>null);
- if(!response?.ok||!(await response.json().catch(()=>null))?.access_token)return fail();
+ const response=await fetch(provider+"/api/oauth/token",{method:"POST",body:new URLSearchParams(fields),headers:{Accept:"application/json"},redirect:"error"}).catch(()=>null);
+ const token=response?.ok?await response.json().catch(()=>null):null;
+ if(!key.test(token?.access_token)||token.token_type!=="Bearer"||token.scope!=="profile")return fail();
+ const info=await fetch(provider+"/api/oauth/userinfo",{
+   headers:{Authorization:"Bearer "+token.access_token,Accept:"application/json"},redirect:"error"
+ }).catch(()=>null);
+ const user=info?.ok?await info.json().catch(()=>null):null;
+ if(typeof user?.id!=="string"||!user.id.trim()||user.id.length>256)return fail();
+ const subject=await challenge(provider+"|"+env.CLIENT_ID+"|"+user.id);
+ await env.DB.prepare("INSERT INTO accounts(subject) VALUES (?) ON CONFLICT(subject) DO NOTHING").bind(subject).run();
+ display="<p>أهلًا، <bdi>"+escapeText(user.name||user.username||"مستخدم عرب كود")+"</bdi></p>";
  }else if(code!==await challenge(v+state))return fail();
  await env.DB.prepare("INSERT INTO runs(kind,total) VALUES (?,1) ON CONFLICT(kind) DO UPDATE SET total=total+1").bind(mode).run();
- return page(live?"نجح تبادل الكود":"نجحت المحاكاة",'<p>تم التحقق من الطلب وتحديث العدّاد.</p><a href="/">العودة لصفحة التجربة ←</a>');
+ return page(live?"تم التحقق من حسابك":"نجحت المحاكاة",display+'<p>تم التحقق من الطلب وتحديث العدّاد.</p><a href="/">العودة لصفحة التجربة ←</a>');
 }};
