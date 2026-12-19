@@ -10,12 +10,80 @@ export default {async fetch(req,env){
  const cookie=(value,age)=>headers["Set-Cookie"]="__Host-flow="+value+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+age;
  const redirect=location=>new Response(null,{status:303,headers:{...headers,Location:location}});
  const live=env.CLIENT_ID && env.AUTH_URL?.startsWith("https://") && env.TOKEN_URL?.startsWith("https://");
- const page=(title,body,status=200)=>new Response(`<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arab Code · OAuth Lab</title><style>body{background:#091525;color:#edf6ff;font:17px/1.8 Tahoma;margin:0}main{max-width:580px;margin:9vh auto;padding:30px}small,a{color:#61e8ca}article{background:#12243a;border:1px solid #294159;padding:24px;border-radius:20px}button{background:#61e8ca;color:#092331;font:bold 16px Tahoma;border:none;border-radius:10px;padding:14px 22px;cursor:pointer}code{display:block;direction:ltr;overflow-wrap:anywhere;background:#091525;padding:12px;color:#bee1ff}p{color:#bfd0e1}</style><main><small dir="ltr">VANITAS / OAUTH LAB</small><h1>${title}</h1><article>${body}</article><p><a href="/">صفحة التجربة</a> · <a href="https://arabcode.bmg-inc.web.id/ar/login">دخول عرب كود الرسمي ↗</a></p></main></html>`,{headers,status});
- const form=(path,label)=>`<form action="${path}" method="post"><button>${label}</button></form>`;
+ const nonce=random();
+ headers["Content-Security-Policy"]+="; script-src 'nonce-"+nonce+"'";
+ const page=(title,body,status=200)=>new Response(`<!doctype html>
+<html dir="rtl" lang="ar"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title.replace(/<[^>]*>/g,' ')} | OAuth Lab</title><style>
+*{box-sizing:border-box}body{margin:0;color:#f6f5ff;background:radial-gradient(ellipse at 23% 42%,#201746,transparent 48%),#090911;font:16px/1.85 Tahoma,Arial,sans-serif;min-height:100vh}
+main{width:min(1080px,90%);margin:auto}header,footer,.line,.brand,.uri,.button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{padding:24px 0;color:#aaa8c2;font-size:14px}header{border-bottom:1px solid #ffffff17}
+.brand{font:bold 21px Arial;color:white;letter-spacing:-.6px}.brand b{background:#7855f2;padding:8px;border-radius:11px;font:bold 18px monospace}
+a{color:#cec6f9;text-decoration:none}a:hover{text-decoration:underline}
+section{display:grid;grid-template-columns:1.12fr 1fr;align-items:center;padding:52px 0;min-height:56vh;gap:24px}
+small{display:inline-flex;align-items:center;gap:9px;color:#cdbdff;background:#211a39;border:1px solid #443270;border-radius:30px;padding:4px 14px}
+small:before{content:"";width:7px;height:7px;border-radius:50%;background:#b296ff;box-shadow:0 0 10px #af83ff}
+h1{font-size:clamp(34px,4vw,58px);line-height:1.45;margin:16px 0}p{color:#b8b7cc;margin:0 0 25px;max-width:460px;font-size:17px}
+
+/* From Uiverse.io by rrr63 - Tags: button, hover, outlined, bootsrap button */
+.button {
+  font-size: 17px;
+  padding: 15px 35px;
+  border-radius: 14px;
+  outline: 2px solid #7554ef;
+  outline-offset: 0px;
+  background: #7554ef;
+  border: 0;
+  font-weight: bolder;
+  color: white;
+  transition: all .1s ease-in-out;
+  cursor: pointer;
+}
+
+.button:hover {
+  outline-offset: 3px;
+  outline: 3px solid #7554ef;
+}
+
+.button{justify-content:center;gap:28px;min-height:54px;font-family:inherit;box-shadow:0 10px 36px #6845ee38}
+.button:after{content:"←";font:24px Arial}form{margin:0}
+figure{margin:0;position:relative;background:radial-gradient(#8676d642 1px,transparent 1.4px) center/17px 17px;mask-image:radial-gradient(ellipse,black 54%,transparent 74%)}
+figure svg{display:block;width:100%;max-height:420px}
+.orbit{transform-origin:200px 200px;animation:spin 32s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* React Bits ShinyText by David Haz, adapted to fixed CSS stops */
+em{font-style:normal;color:#b19aff}
+@supports(color:color-mix(in srgb,red,blue)){em{background:linear-gradient(110deg,color-mix(in srgb,#b19aff,white 0%) 32%,color-mix(in srgb,#b19aff,white 10%) 35.2%,color-mix(in srgb,#b19aff,white 35%) 38.4%,color-mix(in srgb,#b19aff,white 65%) 41.6%,color-mix(in srgb,#b19aff,white 90%) 44.8%,color-mix(in srgb,#b19aff,white 100%) 48%,color-mix(in srgb,#b19aff,white 100%) 52%,color-mix(in srgb,#b19aff,white 90%) 55.2%,color-mix(in srgb,#b19aff,white 65%) 58.4%,color-mix(in srgb,#b19aff,white 35%) 61.6%,color-mix(in srgb,#b19aff,white 10%) 64.8%,color-mix(in srgb,#b19aff,white 0%) 68%) 100% 0/260% 100%;background-clip:text;color:transparent;animation:shine 6s ease-in-out infinite}}
+@keyframes shine{0%,25%{background-position:100% 0}75%,100%{background-position:0 0}}
+aside{padding:22px 26px;background:#151423e6;border:1px solid #302d45;border-radius:20px}
+.line span{color:#aaa6c1;font:13px monospace}.uri{margin-top:13px;background:#0c0c16;border:1px solid #302e46;border-radius:12px;padding:10px 14px}
+code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
+#copy{display:flex;align-items:center;gap:7px;border:1px solid #484065;background:#26203d;color:#e3daff;padding:9px 14px;border-radius:9px;font:14px Tahoma;cursor:pointer;white-space:nowrap}
+#copy:hover{background:#392b65}footer{flex-wrap:wrap}footer strong{color:#cabaff}
+@media(max-width:720px){header,footer{font-size:12px;padding:16px 0}.brand{font-size:17px}section{grid-template-columns:1fr;padding:16px 0 28px;gap:0;text-align:center}figure{grid-row:1}figure svg{height:185px}h1{margin:10px 0}p{margin:0 auto 20px;font-size:15px}.button{width:100%}aside{padding:15px}.uri{flex-wrap:wrap}code{font-size:12px}.line span{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><main>
+<header><a class="brand" dir="ltr" href="/"><b>&lt;/&gt;</b> OAuth Lab</a><a href="https://arabcode.bmg-inc.web.id/ar/login">دخول عرب كود الرسمي ↗</a></header>
+<section><div><small>${live?"اتصال بالمزوّد":"وضع المحاكاة"}</small><h1>${title}</h1>${body}</div>
+<figure aria-hidden="true"><svg viewBox="0 0 400 400" fill="none">
+<defs><radialGradient id="halo"><stop stop-color="#7546ff" stop-opacity=".65"/><stop offset="1" stop-color="#6737fa" stop-opacity="0"/></radialGradient>
+<linearGradient id="face" x2=".65" y2="1"><stop stop-color="#eee5ff"/><stop offset=".36" stop-color="#9b80ff"/><stop offset="1" stop-color="#4322b3"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#ab94ff"/><stop offset=".5" stop-color="#3c239f"/><stop offset="1" stop-color="#967cff"/></linearGradient></defs>
+<circle cx="200" cy="200" r="200" fill="url(#halo)"/>
+<g class="orbit" stroke="#a68aff" stroke-opacity=".42"><circle cx="200" cy="200" r="168" stroke-dasharray="3 6"/><circle cx="200" cy="200" r="138"/><ellipse cx="200" cy="200" rx="188" ry="87" transform="rotate(-30 200 200)"/><circle cx="62" cy="200" r="6" fill="#d6caff"/><circle cx="368" cy="200" r="8" fill="#855bff"/><circle cx="200" cy="62" r="4" fill="white"/></g>
+<path id="shield" d="M200 88 Q244 117 293 125 V193 Q293 268 200 319 Q107 268 107 193 V125 Q156 117 200 88Z" fill="url(#edge)" transform="translate(0 7)"/>
+<path d="M200 88 Q244 117 293 125 V193 Q293 268 200 319 Q107 268 107 193 V125 Q156 117 200 88Z" fill="url(#face)" stroke="#e3d9ff" stroke-width="2"/>
+<path d="M200 104 Q239 128 278 137 V193 Q278 259 200 301 Q122 259 122 193 V137 Q161 128 200 104Z" stroke="#fff" stroke-opacity=".5" fill="#3716a6" fill-opacity=".28"/>
+<g stroke="white" stroke-width="12" stroke-linecap="round"><circle cx="200" cy="184" r="24"/><path d="M200 209V253M201 242H215M201 226H211"/></g></svg></figure></section>
+<aside><div class="line"><strong>رابط الرجوع</strong><span>REDIRECT URI</span></div>
+<div class="uri" dir="ltr"><code>${callback}</code><button id="copy" dir="rtl"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2H13V4"/></svg><span aria-live="polite">نسخ</span></button></div></aside>
+<footer><span>قاعدة البيانات بتحفظ عدد التجارب فقط.</span><span dir="ltr">VANITAS / OAuth 2.0</span></footer></main>
+<script nonce="${nonce}">const copy=document.querySelector('#copy');copy.onclick=async()=>{const label=copy.querySelector('span');try{await navigator.clipboard.writeText(document.querySelector('code').textContent);label.textContent='تم النسخ'}catch{label.textContent='انسخ يدويًا';window.getSelection().selectAllChildren(document.querySelector('code'))}setTimeout(()=>label.textContent='نسخ',2200)}</script></html>`,{headers,status});
+ const form=(path,label)=>`<form action="${path}" method="post"><button class="button">${label}</button></form>`;
  if(req.method==="POST" && req.headers.get("Origin")!==root) return page("طلب غير صالح","",403);
  if(p==="/" && req.method==="GET"){
  const n=await env.DB.prepare("SELECT COALESCE(SUM(total),0) AS n FROM runs").first("n");
- return page(q.has("done")?"رجعت لصفحة التجربة":"تجربة تسجيل الدخول",`<p>${live?"تم إعداد مزوّد المصادقة.":"المحاكاة بتختبر الرجوع والتحقق من الطلب من غير استخدام حساب حقيقي. الربط بعرب كود لسه مش مفعّل."}</p>${form("/start",live?"بدء المصادقة":"ابدأ المحاكاة")}<p>رابط الرجوع · Redirect URI</p><code>${callback}</code><p>التجارب المكتملة: ${n} · بنحفظ العدد فقط.</p>`);
+ return page("جرّب تسجيل الدخول<br><em>مع عرب كود</em>",`<p>${live?"انتقل إلى المزوّد للموافقة على طلب المصادقة.":"اختبر الموافقة والرجوع للتطبيق من غير حساب حقيقي. الربط المباشر بعرب كود لسه مش مفعّل."}</p>${form("/start",live?"بدء المصادقة":"ابدأ المحاكاة")}<div style="margin-top:18px;color:#bbb4d3;font-size:14px">التجارب المكتملة: ${n}</div>`);
  }
  if(p==="/start" && req.method==="POST"){
  const state=random(),v=random(),c=await challenge(v);
@@ -27,10 +95,10 @@ export default {async fetch(req,env){
  return redirect(dest.href);
  }
  const [state,v,time,mode]=(req.headers.get("Cookie")?.match(/(?:^|; *)__Host-flow=([^;]+)/)?.[1]||"").split(".");
- const fail=()=>page("تعذّر التحقق","ارجع لصفحة التجربة وابدأ طلب جديد.",400);
+ const fail=()=>page("تعذّر التحقق",`<p>انتهت صلاحية الطلب أو بياناته غير صحيحة.</p><a href="/">ابدأ من جديد ←</a>`,400);
  if(!state||!v||state!==q.get("state")||!(Date.now()-Number(time)<300000)||mode!==(live?"live":"demo"))return fail();
  if(p==="/demo"&&!live&&q.get("code_challenge")===await challenge(v)){
- if(req.method==="GET")return page("حساب تجريبي","<p>الموافقة هترجعك للمشروع من غير مشاركة أي بيانات.</p>"+form("","موافقة تجريبية"));
+ if(req.method==="GET")return page("حساب تجريبي","<p>الموافقة هترجعك للمشروع من غير مشاركة أي بيانات.</p>"+form("","موافقة تجريبية")+'<a href="/">إلغاء</a>');
  if(req.method==="POST")return redirect(callback+"?"+new URLSearchParams({state,code:await challenge(v+state)}));
  }
  if(p!=="/oauth/callback"||req.method!=="GET")return fail();
@@ -44,5 +112,5 @@ export default {async fetch(req,env){
  if(!response?.ok||!(await response.json().catch(()=>null))?.access_token)return fail();
  }else if(code!==await challenge(v+state))return fail();
  await env.DB.prepare("INSERT INTO runs(kind,total) VALUES (?,1) ON CONFLICT(kind) DO UPDATE SET total=total+1").bind(mode).run();
- return page(live?"نجح تبادل الكود":"نجحت المحاكاة","تم التحقق من الطلب وتحديث العدّاد.");
+ return page(live?"نجح تبادل الكود":"نجحت المحاكاة",'<p>تم التحقق من الطلب وتحديث العدّاد.</p><a href="/">العودة لصفحة التجربة ←</a>');
 }};
