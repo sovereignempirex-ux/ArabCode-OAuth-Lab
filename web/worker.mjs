@@ -6,12 +6,14 @@ async function challenge(v){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url), p=url.pathname, q=url.searchParams;
- const headers={"Cache-Control":"no-store","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://arabcode.bmg-inc.web.id; base-uri 'none'","Content-Type":"text/html;charset=utf-8"};
+ const headers={"Cache-Control":"no-store","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://vanitasx.com https://arabcode.bmg-inc.web.id; base-uri 'none'","Content-Type":"text/html;charset=utf-8"};
  const cookie=(value,age)=>headers["Set-Cookie"]="__Host-flow="+value+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+age;
  const redirect=location=>new Response(null,{status:303,headers:{...headers,Location:location}});
- const provider="https://arabcode.bmg-inc.web.id";
+ const van=p==="/vanitas"||p==="/vanitas/start"||p==="/vanitas/callback";
+ const callback=root+(van?"/vanitas/callback":"/oauth/callback");
+ const provider=van?"https://vanitasx.com":"https://arabcode.bmg-inc.web.id";
  const key=/^[A-Za-z0-9_-]{43}$/;
- const live=key.test(env.CLIENT_ID)&&key.test(env.CLIENT_SECRET)&&env.CLIENT_ID!==env.CLIENT_SECRET;
+ const live=van||key.test(env.CLIENT_ID)&&key.test(env.CLIENT_SECRET)&&env.CLIENT_ID!==env.CLIENT_SECRET;
  const escapeText=value=>String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
  const nonce=random();
  headers["Content-Security-Policy"]+="; script-src 'nonce-"+nonce+"'";
@@ -66,7 +68,7 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
 @media(max-width:720px){header,footer{font-size:12px;padding:16px 0}.brand{font-size:17px}section{grid-template-columns:1fr;padding:16px 0 28px;gap:0;text-align:center}figure{grid-row:1}figure svg{height:185px}h1{margin:10px 0}p{margin:0 auto 20px;font-size:15px}.button{width:100%}aside{padding:15px}.uri{flex-wrap:wrap}code{font-size:12px}.line span{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style><main>
-<header><a class="brand" dir="ltr" href="/"><b>&lt;/&gt;</b> OAuth Lab</a><a href="https://arabcode.bmg-inc.web.id/ar/login">دخول عرب كود الرسمي ↗</a></header>
+<header><a class="brand" dir="ltr" href="/"><b>&lt;/&gt;</b> OAuth Lab</a><a href="${van?"/":"/vanitas"}">${van?"تجربة عرب كود":"تجربة Vanitas API"} ↗</a></header>
 <section><div><small>${live?"اتصال بالمزوّد":"وضع المحاكاة"}</small><h1>${title}</h1>${body}</div>
 <figure aria-hidden="true"><svg viewBox="0 0 400 400" fill="none">
 <defs><radialGradient id="halo"><stop stop-color="#7546ff" stop-opacity=".65"/><stop offset="1" stop-color="#6737fa" stop-opacity="0"/></radialGradient>
@@ -84,46 +86,53 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
 <script nonce="${nonce}">const copy=document.querySelector('#copy');copy.onclick=async()=>{const label=copy.querySelector('span');try{await navigator.clipboard.writeText(document.querySelector('code').textContent);label.textContent='تم النسخ'}catch{label.textContent='انسخ يدويًا';window.getSelection().selectAllChildren(document.querySelector('code'))}setTimeout(()=>label.textContent='نسخ',2200)}</script></html>`,{headers,status});
  const form=(path,label)=>`<form action="${path}" method="post"><button class="button">${label}</button></form>`;
  if(req.method==="POST" && req.headers.get("Origin")!==root) return page("طلب غير صالح","",403);
+ const validClient=id=>/^vnt_oa_(?!sec_)[A-Za-z0-9_-]{4,150}$/.test(id);
+ if(p==="/vanitas"&&req.method==="GET")return page("تسجيل الدخول<br><em>مع Vanitas API</em>",`<p>سجّل تطبيق Public في <a href="https://vanitasx.com/">منصة فانيتاس</a> برابط الرجوع أدناه وصلاحية profile. أدخل المعرّف العام فقط.</p>
+ <form method="post" action="/vanitas/start"><label>Client ID<input required autocomplete="off" name="client" dir="ltr" maxlength="157" pattern="vnt_oa_(?!sec_)[A-Za-z0-9_\\-]{4,150}" placeholder="vnt_oa_…" style="display:block;width:100%;margin:10px 0 24px;padding:16px;background:#151423;color:white;border:1px solid #7561b8;border-radius:12px"></label><button class="button">الدخول بحساب فانيتاس</button></form>`);
  if(p==="/" && req.method==="GET"){
  const n=await env.DB.prepare("SELECT COALESCE(SUM(total),0) AS n FROM runs").first("n");
  return page("جرّب تسجيل الدخول<br><em>مع عرب كود</em>",`<p>${live?"هتنتقل لعرب كود للموافقة على مشاركة ملفك الشخصي.":"اختبر الموافقة والرجوع للتطبيق من غير حساب حقيقي. الربط المباشر بعرب كود لسه مش مفعّل."}</p>${form("/start",live?"الدخول بحساب عرب كود":"ابدأ المحاكاة")}<div style="margin-top:18px;color:#bbb4d3;font-size:14px">التجارب المكتملة: ${n}</div>`);
  }
- if(p==="/start" && req.method==="POST"){
+ if((p==="/start"||p==="/vanitas/start") && req.method==="POST"){
+ const client=van?new URLSearchParams((await req.text()).slice(0,256)).get("client"):env.CLIENT_ID;
+ if(van&&!validClient(client))return page("معرّف غير صالح",'<a href="/vanitas">استخدم المعرّف العام فقط</a>',400);
  const state=random(),v=random(),c=await challenge(v);
- cookie([state,v,Date.now(),live?"live":"demo"].join("."),300);
- const dest=new URL(live?provider+"/ar/oauth/authorize":root+"/demo");
- const params={client_id:live?env.CLIENT_ID:"demo",redirect_uri:callback,response_type:"code",state,code_challenge:c,code_challenge_method:"S256"};
+ cookie([state,v,Date.now(),van?"vanitas":live?"live":"demo",van?client:""].join("."),300);
+ const dest=new URL(van?provider+"/oauth/consent":live?provider+"/ar/oauth/authorize":root+"/demo");
+ const params={client_id:live?client:"demo",redirect_uri:callback,response_type:"code",state,code_challenge:c,code_challenge_method:van?"s256":"S256"};
  if(live)params.scope="profile";
  for(const [k,val] of Object.entries(params))dest.searchParams.set(k,val);
  return redirect(dest.href);
  }
- const [state,v,time,mode]=(req.headers.get("Cookie")?.match(/(?:^|; *)__Host-flow=([^;]+)/)?.[1]||"").split(".");
- const fail=()=>page("تعذّر التحقق",`<p>انتهت صلاحية الطلب أو بياناته غير صحيحة.</p><a href="/">ابدأ من جديد ←</a>`,400);
- if(!/^[a-f0-9]{64}$/.test(state||"")||!/^[a-f0-9]{64}$/.test(v||"")||q.getAll("state").length!==1||state!==q.get("state")||!(Date.now()-Number(time)<300000)||mode!==(live?"live":"demo"))return fail();
+ const [state,v,time,mode,publicId]=(req.headers.get("Cookie")?.match(/(?:^|; *)__Host-flow=([^;]+)/)?.[1]||"").split(".");
+ const fail=(reason="انتهت صلاحية الطلب أو بياناته غير صحيحة.")=>page("تعذّر التحقق",`<p>${reason}</p><a href="${van?"/vanitas":"/"}">ابدأ من جديد ←</a>`,400);
+ if(!/^[a-f0-9]{64}$/.test(state||"")||!/^[a-f0-9]{64}$/.test(v||"")||q.getAll("state").length!==1||state!==q.get("state")||!(Date.now()-Number(time)<300000)||(van&&!validClient(publicId))||mode!==(van?"vanitas":live?"live":"demo"))return fail();
  if(p==="/demo"&&!live&&q.get("code_challenge")===await challenge(v)){
  if(req.method==="GET")return page("حساب تجريبي","<p>الموافقة هترجعك للمشروع من غير مشاركة أي بيانات.</p>"+form("","موافقة تجريبية")+'<a href="/">إلغاء</a>');
  if(req.method==="POST")return redirect(callback+"?"+new URLSearchParams({state,code:await challenge(v+state)}));
  }
- if(p!=="/oauth/callback"||req.method!=="GET")return fail();
+ if(p!==(van?"/vanitas/callback":"/oauth/callback")||req.method!=="GET")return fail();
  cookie("",0);
  const code=q.get("code");
  if(q.get("error")==="access_denied")return page("اتلغى طلب الدخول",'<a href="/">الرجوع للتجربة</a>');
  if(!code||q.getAll("code").length!==1||q.has("error"))return fail();
  let display="";
  if(live){
- const fields={client_id:env.CLIENT_ID,grant_type:"authorization_code",redirect_uri:callback,code,code_verifier:v};
- if(env.CLIENT_SECRET)fields.client_secret=env.CLIENT_SECRET;
- const response=await fetch(provider+"/api/oauth/token",{method:"POST",body:new URLSearchParams(fields),headers:{Accept:"application/json"},redirect:"error"}).catch(()=>null);
- const token=response?.ok?await response.json().catch(()=>null):null;
- if(!key.test(token?.access_token)||token.token_type!=="Bearer"||token.scope!=="profile")return fail();
- const info=await fetch(provider+"/api/oauth/userinfo",{
+ const fields={client_id:van?publicId:env.CLIENT_ID,grant_type:"authorization_code",redirect_uri:callback,code,code_verifier:v};
+ if(!van&&env.CLIENT_SECRET)fields.client_secret=env.CLIENT_SECRET;
+ const response=await fetch(provider+(van?"/api/v1/oauth/token":"/api/oauth/token"),{method:"POST",body:van?JSON.stringify(fields):new URLSearchParams(fields).toString(),headers:{"Content-Type":van?"application/json":"application/x-www-form-urlencoded",Accept:"application/json"},redirect:"error"}).catch(()=>null);
+ const token=await response?.json().catch(()=>null);
+ if(!response?.ok)return fail("تعذّر تبادل الكود · "+(response?.status||0)+" "+(["invalid_client","invalid_grant","invalid_request","temporarily_unavailable"].includes(token?.error)?token.error:""));
+ if(!token||token.token_type!=="Bearer"||(van?!/^vnt_at_[A-Za-z0-9._~-]+$/.test(token.access_token):(!key.test(token.access_token)||token.scope!=="profile")))return fail("استجابة التوكن غير مطابقة.");
+ const info=await fetch(provider+(van?"/api/v1/oauth/userinfo":"/api/oauth/userinfo"),{
    headers:{Authorization:"Bearer "+token.access_token,Accept:"application/json"},redirect:"error"
  }).catch(()=>null);
  const user=info?.ok?await info.json().catch(()=>null):null;
- if(typeof user?.id!=="string"||!user.id.trim()||user.id.length>256)return fail();
- const subject=await challenge(provider+"|"+env.CLIENT_ID+"|"+user.id);
+ if(van&&user)user.id=user.sub;
+ if(typeof user?.id!=="string"||!user.id.trim()||user.id.length>256)return fail("تعذّر جلب الملف الشخصي · "+(info?.status||0));
+ const subject=await challenge(provider+"|"+fields.client_id+"|"+user.id);
  await env.DB.prepare("INSERT INTO accounts(subject) VALUES (?) ON CONFLICT(subject) DO NOTHING").bind(subject).run();
- display="<p>أهلًا، <bdi>"+escapeText(user.name||user.username||"مستخدم عرب كود")+"</bdi></p>";
+ display="<p>أهلًا، <bdi>"+escapeText(user.name||user.preferred_username||user.username||"مستخدم")+"</bdi></p>";
  }else if(code!==await challenge(v+state))return fail();
  await env.DB.prepare("INSERT INTO runs(kind,total) VALUES (?,1) ON CONFLICT(kind) DO UPDATE SET total=total+1").bind(mode).run();
  return page(live?"تم التحقق من حسابك":"نجحت المحاكاة",display+'<p>تم التحقق من الطلب وتحديث العدّاد.</p><a href="/">العودة لصفحة التجربة ←</a>');
