@@ -1,4 +1,4 @@
-const root="https://arabcode-oauth-lab.sovereign-empirex.workers.dev", callback=root+"/oauth/callback";
+const root="https://arabcode-oauth-lab.sovereign-empirex.workers.dev";
 const random=()=>crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
 async function challenge(v){
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));
@@ -82,10 +82,24 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
 <g stroke="white" stroke-width="12" stroke-linecap="round"><circle cx="200" cy="184" r="24"/><path d="M200 209V253M201 242H215M201 226H211"/></g></svg></figure></section>
 <aside><div class="line"><strong>رابط الرجوع</strong><span>REDIRECT URI</span></div>
 <div class="uri" dir="ltr"><code>${callback}</code><button id="copy" dir="rtl"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2H13V4"/></svg><span aria-live="polite">نسخ</span></button></div></aside>
-<footer><span>${live?"بنحفظ بصمة معرّف الحساب وعدد التجارب فقط.":"قاعدة البيانات بتحفظ عدد التجارب فقط."}</span><span dir="ltr">VANITAS / OAuth 2.0</span></footer></main>
+<footer><span>${live?"بنحفظ بصمة الحساب وعدد التجارب، واسم العرض في الجلسة لمدة ٨ ساعات.":"قاعدة البيانات بتحفظ عدد التجارب فقط."}</span><span dir="ltr">VANITAS / OAuth 2.0</span></footer></main>
 <script nonce="${nonce}">const copy=document.querySelector('#copy');copy.onclick=async()=>{const label=copy.querySelector('span');try{await navigator.clipboard.writeText(document.querySelector('code').textContent);label.textContent='تم النسخ'}catch{label.textContent='انسخ يدويًا';window.getSelection().selectAllChildren(document.querySelector('code'))}setTimeout(()=>label.textContent='نسخ',2200)}</script></html>`,{headers,status});
  const form=(path,label)=>`<form action="${path}" method="post"><button class="button">${label}</button></form>`;
  if(req.method==="POST" && req.headers.get("Origin")!==root) return page("طلب غير صالح","",403);
+ const db=(sql,...args)=>env.DB.prepare(sql).bind(...args);
+ const readCookie=name=>(req.headers.get("Cookie")||"").split(/; */).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";
+ const sessionKey=await challenge(readCookie("__Host-lab"));
+ const sessionCookie=(value,age)=>"__Host-lab="+value+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+age;
+ if(p==="/logout"&&req.method==="POST"){
+   await db("DELETE FROM lab_sessions WHERE sid=?",sessionKey).run();
+   headers["Set-Cookie"]=sessionCookie("",0);
+   return redirect("/");
+ }
+ if(p==="/me"&&req.method==="GET"){
+   const row=await db("SELECT label,source FROM lab_sessions WHERE sid=? AND expires>?",sessionKey,Date.now()).first();
+   if(!row)return page("مفيش جلسة نشطة",'<a href="/">تسجيل الدخول</a>',401);
+   return page("تم التحقق من حسابك",`<p>أهلًا، <bdi>${escapeText(row.label)}</bdi><br>تسجيل الدخول عبر ${row.source==="vanitas"?"Vanitas":"عرب كود"}</p>`+form("/logout","تسجيل الخروج"));
+ }
  const validClient=id=>/^vnt_oa_(?!sec_)[A-Za-z0-9_-]{4,150}$/.test(id);
  if(p==="/vanitas"&&req.method==="GET")return page("تسجيل الدخول<br><em>مع Vanitas API</em>",`<p>سجّل تطبيق Public في <a href="https://vanitasx.com/">منصة فانيتاس</a> برابط الرجوع أدناه وصلاحية profile. أدخل المعرّف العام فقط.</p>
  <form method="post" action="/vanitas/start"><label>Client ID<input required autocomplete="off" name="client" dir="ltr" maxlength="157" pattern="vnt_oa_(?!sec_)[A-Za-z0-9_\\-]{4,150}" placeholder="vnt_oa_…" style="display:block;width:100%;margin:10px 0 24px;padding:16px;background:#151423;color:white;border:1px solid #7561b8;border-radius:12px"></label><button class="button">الدخول بحساب فانيتاس</button></form>`);
@@ -97,16 +111,28 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
  const client=van?new URLSearchParams((await req.text()).slice(0,256)).get("client"):env.CLIENT_ID;
  if(van&&!validClient(client))return page("معرّف غير صالح",'<a href="/vanitas">استخدم المعرّف العام فقط</a>',400);
  const state=random(),v=random(),c=await challenge(v);
- cookie([state,v,Date.now(),van?"vanitas":live?"live":"demo",van?client:""].join("."),300);
+ const flow=random(), now=Date.now();
+ await env.DB.batch([
+   db("DELETE FROM pending_auth WHERE expires<=?",now),
+   db("DELETE FROM lab_sessions WHERE expires<=?",now),
+   db("INSERT INTO pending_auth VALUES (?,?,?,?,?,?)",await challenge(flow),state,v,van?"vanitas":live?"live":"demo",client||"",now+300000)
+ ]);
+ cookie(flow,300);
  const dest=new URL(van?provider+"/oauth/consent":live?provider+"/ar/oauth/authorize":root+"/demo");
  const params={client_id:live?client:"demo",redirect_uri:callback,response_type:"code",state,code_challenge:c,code_challenge_method:van?"s256":"S256"};
  if(live)params.scope="profile";
  for(const [k,val] of Object.entries(params))dest.searchParams.set(k,val);
  return redirect(dest.href);
  }
- const [state,v,time,mode,publicId]=(req.headers.get("Cookie")?.match(/(?:^|; *)__Host-flow=([^;]+)/)?.[1]||"").split(".");
+ const flowKey=await challenge(readCookie("__Host-flow"));
  const fail=(reason="انتهت صلاحية الطلب أو بياناته غير صحيحة.")=>page("تعذّر التحقق",`<p>${reason}</p><a href="${van?"/vanitas":"/"}">ابدأ من جديد ←</a>`,400);
- if(!/^[a-f0-9]{64}$/.test(state||"")||!/^[a-f0-9]{64}$/.test(v||"")||q.getAll("state").length!==1||state!==q.get("state")||!(Date.now()-Number(time)<300000)||(van&&!validClient(publicId))||mode!==(van?"vanitas":live?"live":"demo"))return fail();
+ if(q.getAll("state").length!==1||!(/^[a-f0-9]{64}$/).test(q.get("state")))return fail();
+ const isDemo=p==="/demo"&&!live;
+ if(!isDemo&&(p!==(van?"/vanitas/callback":"/oauth/callback")||req.method!=="GET"))return fail();
+ const clause=" WHERE sid=? AND state=? AND expires>? AND mode=?";
+ const pending=await db(isDemo?"SELECT * FROM pending_auth"+clause:"DELETE FROM pending_auth"+clause+" RETURNING *",flowKey,q.get("state"),Date.now(),van?"vanitas":live?"live":"demo").first();
+ if(!pending||(!isDemo&&pending.client!==(van?pending.client:env.CLIENT_ID||"")))return fail();
+ const {state,verifier:v,mode,client:publicId}=pending;
  if(p==="/demo"&&!live&&q.get("code_challenge")===await challenge(v)){
  if(req.method==="GET")return page("حساب تجريبي","<p>الموافقة هترجعك للمشروع من غير مشاركة أي بيانات.</p>"+form("","موافقة تجريبية")+'<a href="/">إلغاء</a>');
  if(req.method==="POST")return redirect(callback+"?"+new URLSearchParams({state,code:await challenge(v+state)}));
@@ -119,20 +145,46 @@ code{overflow-wrap:anywhere;font:14px/1.7 monospace;color:#d0ccea}
  let display="";
  if(live){
  const fields={client_id:van?publicId:env.CLIENT_ID,grant_type:"authorization_code",redirect_uri:callback,code,code_verifier:v};
- if(!van&&env.CLIENT_SECRET)fields.client_secret=env.CLIENT_SECRET;
- const response=await fetch(provider+(van?"/api/v1/oauth/token":"/api/oauth/token"),{method:"POST",body:van?JSON.stringify(fields):new URLSearchParams(fields).toString(),headers:{"Content-Type":van?"application/json":"application/x-www-form-urlencoded",Accept:"application/json"},redirect:"error"}).catch(()=>null);
+ const auth={};
+ if(!van){
+   if(!key.test(code))return fail();
+   delete fields.client_id;
+   auth.Authorization="Basic "+btoa(env.CLIENT_ID+":"+env.CLIENT_SECRET);
+ }
+ const request=async(stage,endpoint,options)=>{
+   try{
+     const result=await fetch(endpoint,{...options,signal:AbortSignal.timeout(8000),redirect:"manual"});
+     if(!result.ok)console.warn(stage,result.status);
+     return result;
+   }catch(e){
+     const kind=e.name==="TimeoutError"?"timeout":"network";
+     console.warn(stage,kind);
+     return {ok:false,status:kind,json:async()=>null};
+   }
+ };
+ const response=await request("token",provider+(van?"/api/v1/oauth/token":"/api/oauth/token"),{method:"POST",body:van?JSON.stringify(fields):new URLSearchParams(fields).toString(),headers:{...auth,"Content-Type":van?"application/json":"application/x-www-form-urlencoded",Accept:"application/json"},redirect:"error"}).catch(()=>null);
  const token=await response?.json().catch(()=>null);
  if(!response?.ok)return fail("تعذّر تبادل الكود · "+(response?.status||0)+" "+(["invalid_client","invalid_grant","invalid_request","temporarily_unavailable"].includes(token?.error)?token.error:""));
  if(!token||token.token_type!=="Bearer"||(van?!/^vnt_at_[A-Za-z0-9._~-]+$/.test(token.access_token):(!key.test(token.access_token)||token.scope!=="profile")))return fail("استجابة التوكن غير مطابقة.");
- const info=await fetch(provider+(van?"/api/v1/oauth/userinfo":"/api/oauth/userinfo"),{
+ const info=await request("userinfo",provider+(van?"/api/v1/oauth/userinfo":"/api/oauth/userinfo"),{
    headers:{Authorization:"Bearer "+token.access_token,Accept:"application/json"},redirect:"error"
  }).catch(()=>null);
  const user=info?.ok?await info.json().catch(()=>null):null;
  if(van&&user)user.id=user.sub;
+ if(!van&&info?.ok&&(!key.test(user?.id)||typeof user?.name!=="string"||typeof user?.username!=="string"))return fail("بيانات الحساب غير مطابقة.");
  if(typeof user?.id!=="string"||!user.id.trim()||user.id.length>256)return fail("تعذّر جلب الملف الشخصي · "+(info?.status||0));
- const subject=await challenge(provider+"|"+fields.client_id+"|"+user.id);
- await env.DB.prepare("INSERT INTO accounts(subject) VALUES (?) ON CONFLICT(subject) DO NOTHING").bind(subject).run();
- display="<p>أهلًا، <bdi>"+escapeText(user.name||user.preferred_username||user.username||"مستخدم")+"</bdi></p>";
+ const subject=await challenge(provider+"|"+publicId+"|"+user.id);
+ const sid=random();
+ const label=String(user.name||user.preferred_username||user.username||"مستخدم").slice(0,128);
+ await env.DB.batch([
+   db("INSERT INTO accounts(subject) VALUES (?) ON CONFLICT(subject) DO NOTHING",subject),
+   db("DELETE FROM lab_sessions WHERE sid=?",sessionKey),
+   db("INSERT INTO lab_sessions VALUES (?,?,?,?,?)",await challenge(sid),subject,label,mode,Date.now()+28800000),
+   db("INSERT INTO runs(kind,total) VALUES (?,1) ON CONFLICT(kind) DO UPDATE SET total=total+1",mode)
+ ]);
+ const out=redirect("/me");
+ out.headers.append("Set-Cookie",sessionCookie(sid,28800));
+ return out;
  }else if(code!==await challenge(v+state))return fail();
  await env.DB.prepare("INSERT INTO runs(kind,total) VALUES (?,1) ON CONFLICT(kind) DO UPDATE SET total=total+1").bind(mode).run();
  return page(live?"تم التحقق من حسابك":"نجحت المحاكاة",display+'<p>تم التحقق من الطلب وتحديث العدّاد.</p><a href="/">العودة لصفحة التجربة ←</a>');
