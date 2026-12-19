@@ -6,7 +6,7 @@ async function challenge(v){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url), p=url.pathname, q=url.searchParams;
- const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'","Content-Type":"text/html;charset=utf-8"};
+ const headers={"Cache-Control":"no-store","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'","Content-Type":"text/html;charset=utf-8"};
  const cookie=(value,age)=>headers["Set-Cookie"]="__Host-flow="+value+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+age;
  const redirect=location=>new Response(null,{status:303,headers:{...headers,Location:location}});
  const live=env.CLIENT_ID && env.AUTH_URL?.startsWith("https://") && env.TOKEN_URL?.startsWith("https://");
